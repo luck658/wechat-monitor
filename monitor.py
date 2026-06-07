@@ -1,5 +1,5 @@
 """
-公众号监控 — 每日抓取最新文章 → Obsidian
+公众号监控 — 每日抓取最新文章 → Obsidian + 飞书通知
 只收录 SINCE 日期之后的内容，旧文自动过滤。
 """
 import requests
@@ -28,8 +28,11 @@ ACCOUNTS = [
 OUTPUT_DIR = r"C:\Users\LKlkl\Documents\Obsidian Vault\公众号监控"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 CHECKPOINT_FILE = os.path.join(SCRIPT_DIR, "seen.json")
-DELAY = 8  # 请求间隔（秒）
-SINCE = "2026-06-07"  # 只收录此日期之后的文章
+DELAY = 8
+SINCE = "2026-06-07"
+
+# 飞书 Webhook（填你的地址后启用）
+FEISHU_WEBHOOK = ""  # https://open.feishu.cn/open-apis/bot/v2/hook/xxx
 
 
 # ═══════════════════════════════════════════
@@ -44,7 +47,6 @@ def clean_html(text):
 
 
 def parse_article(item_html):
-    """从单个 <li> 中解析文章信息"""
     title_match = re.search(r'<h3[^>]*>\s*<a[^>]*>(.*?)</a>', item_html, re.DOTALL)
     if not title_match:
         return None
@@ -102,16 +104,57 @@ def fetch_recent(session, query):
     if not articles:
         return None
 
-    # 过滤：只要 SINCE 之后的
     recent = [a for a in articles if a['date'] >= SINCE]
     if not recent:
         return None
 
-    # 取最新的
     recent.sort(key=lambda a: a['ts'], reverse=True)
     best = recent[0]
     del best['ts']
     return best
+
+
+# ═══════════════════════════════════════════
+# 飞书通知
+# ═══════════════════════════════════════════
+
+def notify_feishu(new_articles, today):
+    """推送新文章到飞书群"""
+    if not FEISHU_WEBHOOK or not new_articles:
+        return
+
+    lines = [f"📰 公众号监控 · {today}", ""]
+    for name, article in new_articles:
+        lines.append(f"**{name}**")
+        lines.append(f"[{article['title']}]({article['id']})")
+        lines.append(f"📅 {article['date']}")
+        lines.append("")
+    lines.append(f"共 {len(new_articles)} 篇新文章")
+
+    payload = {
+        "msg_type": "interactive",
+        "card": {
+            "header": {
+                "title": {"tag": "plain_text", "content": f"📰 公众号监控 · {today}"},
+                "template": "blue"
+            },
+            "elements": [
+                {
+                    "tag": "markdown",
+                    "content": "\n".join(lines)
+                }
+            ]
+        }
+    }
+
+    try:
+        r = requests.post(FEISHU_WEBHOOK, json=payload, timeout=10)
+        if r.status_code == 200 and r.json().get("code") == 0:
+            print("  📤 飞书通知已发送")
+        else:
+            print(f"  ⚠️ 飞书通知失败: {r.status_code} {r.text[:100]}")
+    except Exception as e:
+        print(f"  ⚠️ 飞书通知异常: {e}")
 
 
 # ═══════════════════════════════════════════
@@ -174,6 +217,11 @@ def main():
         json.dump(list(seen), f)
 
     print(f"\n✅ {today}: +{len(new_articles)} 篇 → {daily_file}")
+
+    # 飞书通知
+    if new_articles:
+        notify_feishu(new_articles, today)
+
     return new_articles
 
 
