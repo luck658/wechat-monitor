@@ -31,9 +31,6 @@ CHECKPOINT_FILE = os.path.join(SCRIPT_DIR, "seen.json")
 DELAY = 8
 SINCE = "2026-06-07"
 
-# 飞书 Webhook（填你的地址后启用）
-FEISHU_WEBHOOK = ""  # https://open.feishu.cn/open-apis/bot/v2/hook/xxx
-
 
 # ═══════════════════════════════════════════
 # 解析
@@ -115,49 +112,6 @@ def fetch_recent(session, query):
 
 
 # ═══════════════════════════════════════════
-# 飞书通知
-# ═══════════════════════════════════════════
-
-def notify_feishu(new_articles, today):
-    """推送新文章到飞书群"""
-    if not FEISHU_WEBHOOK or not new_articles:
-        return
-
-    lines = [f"📰 公众号监控 · {today}", ""]
-    for name, article in new_articles:
-        lines.append(f"**{name}**")
-        lines.append(f"[{article['title']}]({article['id']})")
-        lines.append(f"📅 {article['date']}")
-        lines.append("")
-    lines.append(f"共 {len(new_articles)} 篇新文章")
-
-    payload = {
-        "msg_type": "interactive",
-        "card": {
-            "header": {
-                "title": {"tag": "plain_text", "content": f"📰 公众号监控 · {today}"},
-                "template": "blue"
-            },
-            "elements": [
-                {
-                    "tag": "markdown",
-                    "content": "\n".join(lines)
-                }
-            ]
-        }
-    }
-
-    try:
-        r = requests.post(FEISHU_WEBHOOK, json=payload, timeout=10)
-        if r.status_code == 200 and r.json().get("code") == 0:
-            print("  📤 飞书通知已发送")
-        else:
-            print(f"  ⚠️ 飞书通知失败: {r.status_code} {r.text[:100]}")
-    except Exception as e:
-        print(f"  ⚠️ 飞书通知异常: {e}")
-
-
-# ═══════════════════════════════════════════
 # 主流程
 # ═══════════════════════════════════════════
 
@@ -217,10 +171,6 @@ def main():
         json.dump(list(seen), f)
 
     print(f"\n✅ {today}: +{len(new_articles)} 篇 → {daily_file}")
-
-    # 飞书通知
-    if new_articles:
-        notify_feishu(new_articles, today)
 
     return new_articles
 
